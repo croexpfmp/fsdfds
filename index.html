@@ -1,0 +1,1044 @@
+ <!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prépa Concours FMP ADAM - Plateforme Interactive IA</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- MathJax pour les équations LaTeX -->
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']]
+            },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        .chart-container { position: relative; width: 100%; max-width: 500px; margin: 0 auto; height: 300px; max-height: 350px; }
+        
+        .mcq-label { transition: all 0.2s ease-in-out; }
+        .mcq-input:checked + .mcq-label { border-color: #3b82f6; background-color: #eff6ff; }
+        .mcq-input:checked + .mcq-label .radio-outer { border-color: #3b82f6; }
+        .mcq-input:checked + .mcq-label .radio-inner { transform: scale(1); opacity: 1; }
+        .mcq-correct { border-color: #10b981 !important; background-color: #ecfdf5 !important; color: #065f46; }
+        .mcq-incorrect { border-color: #ef4444 !important; background-color: #fef2f2 !important; color: #991b1b; }
+        
+        .hidden { display: none !important; }
+        mjx-container { font-size: 1.05em !important; }
+        
+        /* Spinner pour chargement IA */
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #8b5cf6;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="text-slate-800 h-screen flex flex-col overflow-hidden selection:bg-blue-200">
+
+    <!-- Navigation Header -->
+    <header class="bg-slate-900 text-white p-4 flex justify-between items-center shadow-md z-20 flex-shrink-0">
+        <h1 class="text-2xl font-bold tracking-tight">FMP<span class="text-blue-500">ADAM</span><span class="text-purple-400 ml-1 text-sm font-normal border border-purple-400 px-1.5 py-0.5 rounded hidden sm:inline-block">IA Intégrée ✨</span></h1>
+        <select id="mobile-nav" onchange="navigate(this.value)" class="bg-slate-800 text-white text-sm p-2.5 rounded-md border border-slate-700 outline-none cursor-pointer hover:bg-slate-700 transition-colors focus:ring-2 focus:ring-blue-500 font-medium">
+            <option value="dashboard">📊 Tableau de Bord & IA ✨</option>
+            <option value="svt">🧬 SVT</option>
+            <option value="maths">📐 Mathématiques</option>
+            <option value="physique">🔮 Physique</option>
+            <option value="chimie">🧪 Chimie</option>
+            <option value="review">📝 Révision des erreurs</option>
+            <option value="ressources">📚 Ressources & Liens</option>
+        </select>
+    </header>
+
+    <!-- Zone Principale -->
+    <main id="app-content" class="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-50 w-full relative"></main>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-4 right-4 bg-slate-800 text-white px-5 py-3 rounded-lg shadow-xl transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center font-medium pointer-events-none">
+        <span class="mr-2 text-xl">🔄</span> <span id="toast-msg"></span>
+    </div>
+
+    <!-- LOGIQUE JAVASCRIPT -->
+    <script>
+        // --- API GEMINI INTEGRATION ---
+        const apiKey = ""; // Rempli dynamiquement par l'environnement
+
+        async function callGeminiAPI(prompt, systemInstruction = "") {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }]
+            };
+            if (systemInstruction) {
+                payload.systemInstruction = { parts: [{ text: systemInstruction }] };
+            }
+
+            let retries = 5;
+            let delays = [1000, 2000, 4000, 8000, 16000];
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    const data = await response.json();
+                    return data.candidates[0].content.parts[0].text;
+                } catch (error) {
+                    if (i === retries - 1) {
+                        throw error;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delays[i]));
+                }
+            }
+        }
+
+        // --- BASE DE DONNÉES COMPLÈTE FMP ADAM ---
+        const fmpData = {
+            dashboard: {
+                title: "Plateforme FMP ADAM & Tuteur IA",
+                intro: "Bienvenue sur FMP ADAM. Cette plateforme contient une base de données exhaustive intégrant les QCM exclusifs et désormais des fonctionnalités d'Intelligence Artificielle pour créer vos propres questions ou obtenir des explications détaillées."
+            },
+            ressources: {
+                title: "Ressources Indispensables",
+                intro: "Cliquez sur une ressource pour y accéder directement.",
+                links: [
+                    { title: "Forum Visa / Visaconcours", type: "Annales & PDF", desc: "La plus grande base de données d'anciens concours de Casa, Rabat, Fès, Oujda.", action: "Ouvrir la recherche Google", url: "https://www.google.com/search?q=Visaconcours+FMP+Maroc" },
+                    { title: "PREPSVT", type: "Cours Vidéo", desc: "Excellentes vidéos de révision SVT ciblées sur les astuces.", action: "Ouvrir YouTube", url: "https://www.youtube.com/results?search_query=PREPSVT" },
+                    { title: "Ajitfham", type: "Méthodologie", desc: "Techniques de calcul rapide sans calculatrice.", action: "Ouvrir YouTube", url: "https://www.youtube.com/results?search_query=Ajitfham" },
+                    { title: "Visa Médecine", type: "Mini-QCM", desc: "Entraînement gratuit pour automatiser vos réflexes.", action: "Ouvrir Google", url: "https://www.google.com/search?q=Visa+Médecine+Maroc+QCM" }
+                ]
+            },
+            subjects: {
+                svt: {
+                    name: "SVT",
+                    icon: "🧬",
+                    color: "emerald",
+                    levels: {
+                        facile: {
+                            title: "Niveau Facile : Bases",
+                            desc: "Maîtrise de l'ATP, du Muscle et de l'Information Génétique.",
+                            modules: [
+                                {
+                                    chapter: "Module 1 : ATP et Muscle",
+                                    summary: "La glycolyse (hyaloplasme) produit 2 ATP. Le cycle de Krebs (matrice) produit du CO2, ATP, NADH,H+ et FADH2. La phosphorylation oxydative (crêtes) produit la majorité de l'ATP.",
+                                    pool: [
+                                        { q: "Où se déroule exactement la glycolyse dans la cellule ?", options: ["Dans la matrice mitochondriale", "Dans le hyaloplasme", "Sur les crêtes mitochondriales", "Dans l'espace intermembranaire"], ans: 1, exp: "La glycolyse a lieu dans le hyaloplasme, qui est la partie liquide du cytoplasme sans les organites." },
+                                        { q: "Quel est le bilan net en ATP d'une glycolyse pour une molécule de glucose ?", options: ["2 ATP", "4 ATP", "36 ATP", "38 ATP"], ans: 0, exp: "La glycolyse consomme 2 ATP et en produit 4, soit un gain net de 2 ATP." },
+                                        { q: "L'accepteur final des électrons dans la chaîne respiratoire mitochondriale est :", options: ["Le NAD+", "Le FAD", "Le dioxygène (O2)", "L'eau (H2O)"], ans: 2, exp: "L'oxygène (O2) capte les électrons en fin de chaîne et s'associe aux protons H+ pour former de l'eau." },
+                                        { q: "Où se déroule le cycle de Krebs ?", options: ["Le hyaloplasme", "La membrane interne", "L'espace intermembranaire", "La matrice mitochondriale"], ans: 3, exp: "Les enzymes responsables du cycle de Krebs se situent exclusivement dans la matrice." },
+                                        { q: "Quelle molécule subit une décarboxylation oxydative pour entrer dans le cycle de Krebs ?", options: ["Le glucose", "L'acide pyruvique", "L'acide lactique", "L'acétyl-CoA"], ans: 1, exp: "Le pyruvate (acide pyruvique) se transforme en Acétyl-CoA en libérant du CO2." }
+                                    ],
+                                    batchSize: 2
+                                },
+                                {
+                                    chapter: "Module 2 : Génétique Moléculaire",
+                                    summary: "La transcription a lieu dans le noyau (ARN polymérase), la traduction dans le cytoplasme. 1 codon = 3 nucléotides.",
+                                    pool: [
+                                        { q: "L'enzyme responsable de la réplication de l'ADN est :", options: ["L'ARN polymérase", "La transcriptase inverse", "L'ADN polymérase", "La ligase"], ans: 2, exp: "L'ADN polymérase ajoute les nucléotides libres au brin néoformé." },
+                                        { q: "Pendant quelle phase du cycle cellulaire a lieu la réplication ?", options: ["G1", "S", "G2", "M"], ans: 1, exp: "La phase S (Synthèse) est celle du dédoublement de l'ADN." },
+                                        { q: "Un codon stop entraîne :", options: ["L'initiation de la traduction", "La fin de la transcription", "La fin de la traduction", "L'ajout d'une méthionine"], ans: 2, exp: "Le codon stop (UAA, UAG, UGA) provoque le détachement du ribosome." },
+                                        { q: "Le codon initiateur de la traduction est toujours :", options: ["UAA", "AUG", "UGA", "GUA"], ans: 1, exp: "Le codon AUG code pour la Méthionine et signale le début de la traduction." },
+                                        { q: "Le fait qu'un acide aminé puisse être codé par plusieurs codons signifie que le code est :", options: ["Universel", "Non ambigu", "Dégénéré (redondant)", "Chevauchant"], ans: 2, exp: "La dégénérescence du code protège contre certaines mutations ponctuelles." }
+                                    ],
+                                    batchSize: 2
+                                }
+                            ]
+                        },
+                        moyen: {
+                            title: "Niveau Moyen : Immunologie & Lois de Mendel",
+                            desc: "Inclus : la nouvelle série exclusive de 10 QCM sur l'immunité.",
+                            modules: [
+                                {
+                                    chapter: "Module 3 : Immunologie",
+                                    tips: "LT4 = Pivot (sécrètent les interleukines). LT8 = Cytolyse. LB = Plasmocytes = Anticorps.",
+                                    pool: [
+                                        { q: "Quelles sont les barrières du corps qui isolent notre organisme du milieu extérieur ?", options: ["Les anticorps et les lymphocytes", "Les bactéries cutanées", "Les récepteurs membranaires", "La peau et les muqueuses"], ans: 3, exp: "La peau et les muqueuses constituent la première ligne de défense (barrière anatomique et chimique)." },
+                                        { q: "Quelle est la définition de l'antigène (AG) ?", options: ["Les éléments sains du corps", "Les micro-organismes infectieux", "Les cellules cancéreuses", "Tout élément pathogène provoquant une réaction immunitaire"], ans: 3, exp: "L'antigène est défini comme toute molécule ou élément reconnu comme non-soi et déclenchant une réponse immunitaire." },
+                                        { q: "Qu'est-ce que la réaction immunitaire ?", options: ["Une réponse de l'organisme visant la neutralisation de l'antigène", "Une réaction chimique exothermique", "Une inflammation de la peau", "Une sécrétion de substances chimiques"], ans: 0, exp: "C'est l'ensemble des mécanismes de défense de l'organisme contre les antigènes." },
+                                        { q: "Quelle est la définition de l'inflammation ?", options: ["Réaction caractérisée par la phagocytose", "Réaction immunitaire spécifique", "Réaction chimique exothermique", "Réaction caractérisée par la rougeur, l'œdème, la douleur et la chaleur"], ans: 3, exp: "Ce sont les 4 signes cardinaux classiques de la réponse inflammatoire aiguë." },
+                                        { q: "Qu'est-ce que la phagocytose ?", options: ["La capacité des cellules à ingérer des matières diverses", "Une réaction immunitaire spécifique", "Une sécrétion de substances inflammatoires", "Une digestion des antigènes par le lysosome"], ans: 0, exp: "C'est le processus par lequel des cellules spécialisées (phagocytes) ingèrent des particules étrangères." },
+                                        { q: "Quel est l'ordre chronologique de la phagocytose ?", options: ["Rapprochement - Endocytose - Adhérence - Digestion - Exocytose", "Adhérence - Rapprochement - Endocytose - Digestion - Exocytose", "Rapprochement - Adhérence - Endocytose - Digestion - Exocytose", "Rapprochement - Endocytose - Adhérence - Digestion - Exocytose"], ans: 2, exp: "1. Chimiotactisme (Rapprochement). 2. Adhérence. 3. Endocytose (ingestion). 4. Digestion. 5. Exocytose (rejet des déchets)." },
+                                        { q: "Quels sont les acteurs de la phagocytose ?", options: ["Les anticorps et LB", "Les lymphocytes T et le facteur du complément", "Les globules blancs de type granulocytes et monocytes", "Les mastocytes et hématies"], ans: 2, exp: "Les neutrophiles (granulocytes) et les macrophages (issus des monocytes) sont les principaux phagocytes." },
+                                        { q: "Qu'est-ce que le système du complément ?", options: ["Un ensemble de polypeptides du plasma sanguin", "Un système immunitaire spécifique et inné", "Un système complémentaire du foie", "Un ensemble de polypeptides inflammatoires"], ans: 0, exp: "Il s'agit d'un ensemble de protéines (polypeptides) circulant dans le sang à l'état inactif." },
+                                        { q: "Quel est le rôle du facteur du complément ?", options: ["L'opsonisation de l'inflammation", "L'activation des mastocytes", "La formation du complexe d'attaque membranaire (MAC)", "La neutralisation des antigènes par le système digestif"], ans: 2, exp: "Une fois activé, le complément forme des pores (MAC) dans la membrane des bactéries, provoquant leur lyse." },
+                                        { q: "Quelle caractéristique définit la réponse immunitaire non spécifique ?", options: ["Elle est adaptative et spécifique", "Elle est innée, non spécifique et immédiate", "Elle est caractérisée par la formation d'anticorps", "Elle est liée à la réaction inflammatoire"], ans: 1, exp: "L'immunité innée (naturelle) agit immédiatement, sans mémoire et sans spécificité particulière." }
+                                    ],
+                                    batchSize: 3
+                                },
+                                {
+                                    chapter: "Module 4 : Génétique & Populations",
+                                    tips: "Loi de Mendel et test-cross. Hardy-Weinberg calcule les fréquences alléliques p et q.",
+                                    pool: [
+                                        { q: "Dans un dihybridisme (2 gènes indépendants), le croisement F1 x F1 donne les proportions phénotypiques :", options: ["9/16, 3/16, 3/16, 1/16", "3/4, 1/4", "1/4, 1/4, 1/4, 1/4", "1/2, 1/2"], ans: 0, exp: "C'est la troisième loi de Mendel (ségrégation indépendante des allèles)." },
+                                        { q: "Si la fréquence de l'allèle récessif est $q = 0.3$, la fréquence de l'allèle dominant $p$ est :", options: ["0.3", "0.7", "0.09", "0.49"], ans: 1, exp: "Dans un système bi-allélique, $p + q = 1$. Donc $p = 1 - 0.3 = 0.7$." },
+                                        { q: "Dans une population de papillons, l'allèle blanc (b) est récessif. Si 16% des papillons sont blancs, quelle est la fréquence de l'allèle b ?", options: ["0.16", "0.84", "0.4", "0.6"], ans: 2, exp: "$q^2 = 0.16$, donc $q = \\sqrt{0.16} = 0.4$." }
+                                    ],
+                                    batchSize: 2
+                                }
+                            ]
+                        },
+                        difficile: {
+                            title: "Niveau Difficile : Annales (Arbres)",
+                            desc: "Analyse d'arbres généalogiques.",
+                            content: `<div class="space-y-6 mb-8"><div class="bg-white p-6 border border-slate-200 rounded-lg shadow-sm"><h4 class="text-lg font-bold text-slate-800 mb-3">Raccourcis Généalogiques</h4><p class="text-slate-600">Cherchez visuellement ces deux 'clés' :<br>1) <b>Parents sains $\\rightarrow$ Enfant malade</b> = Maladie récessive.<br>2) <b>Père sain $\\rightarrow$ Fille malade</b> = Maladie autosomique.</p></div></div>`,
+                            modules: [
+                                {
+                                    chapter: "Annales : Arbres Généalogiques",
+                                    pool: [
+                                        { q: "L'arbre généalogique montre deux parents sains ayant une fille malade. La maladie est :", options: ["Dominante liée à X", "Récessive autosomique", "Récessive liée à X", "Dominante autosomique"], ans: 1, exp: "Des parents sains avec un enfant malade prouvent la récessivité. Si c'était lié à X, la fille aurait reçu un X malade de son père (sain ici). C'est donc autosomique." },
+                                        { q: "Un homme atteint d'une maladie dominante liée à l'X aura :", options: ["Toutes ses filles malades", "Tous ses garçons malades", "Une fille sur deux malade", "Aucun enfant malade"], ans: 0, exp: "Le père transmet obligatoirement son unique chromosome X (portant l'allèle dominant morbide) à 100% de ses filles." }
+                                    ],
+                                    batchSize: 1
+                                }
+                            ]
+                        }
+                    }
+                },
+                maths: {
+                    name: "Mathématiques",
+                    icon: "📐",
+                    color: "blue",
+                    levels: {
+                        facile: {
+                            title: "Niveau Facile : Formulaires",
+                            desc: "Extraits du Concours Blanc 13 & 14.",
+                            modules: [
+                                {
+                                    chapter: "Nombres Complexes",
+                                    summary: "Extraits du Concours Blanc 14. $z = x + iy$. Forme trigo et exponentielle.",
+                                    pool: [
+                                        { q: "L'ensemble des points $M(z)$ tels que $|z - (\\sqrt{3} + i)| = |z - i|$ est la droite d'équation :", options: ["$y = 1/2$", "$y = \\sqrt{5}/2$", "$x = \\sqrt{3}/2$", "$y = -1/2$"], ans: 2, exp: "Soit $A(\\sqrt{3}, 1)$ et $B(0, 1)$. L'équation équivaut à $MA = MB$ (médiatrice). Comme $y_A = y_B = 1$, la médiatrice est verticale en $x = (\\sqrt{3}+0)/2 = \\sqrt{3}/2$." },
+                                        { q: "L'ensemble des points $M(z)$ tel que $|z|=1$ et $Re(z)=1$ est :", options: ["Cercle", "Point", "Segment", "Ensemble vide"], ans: 1, exp: "$x^2 + y^2 = 1$ et $x = 1 \\implies 1^2 + y^2 = 1 \\implies y = 0$. Le seul point est $z = 1$." }
+                                    ],
+                                    batchSize: 1
+                                }
+                            ]
+                        },
+                        moyen: {
+                            title: "Niveau Moyen : Raccourcis & Limites",
+                            desc: "Extraits UM6P 2023 et Concours Blanc 14.",
+                            modules: [
+                                {
+                                    chapter: "Limites Rapides",
+                                    tips: "Utilisez L'Hôpital ou les équivalents pour les formes indéterminées.",
+                                    pool: [
+                                        { q: "La limite de $\\lim_{x \\to +\\infty} x \\ln(1 + \\frac{1}{x})$ est égale à :", options: ["e", "$+\\infty$", "1", "-e"], ans: 2, exp: "Posons $u = 1/x$. Limite devient $\\frac{\\ln(1+u)}{u}$ quand $u \\to 0$, ce qui est une limite usuelle égale à 1." },
+                                        { q: "Calculer $l = \\lim_{x \\to +\\infty} \\ln(\\frac{e^{-x}}{e^x - xe^{-x}})$ :", options: ["$+\\infty$", "$-\\infty$", "0", "-1"], ans: 1, exp: "La fraction devient $\\frac{e^{-2x}}{1 - xe^{-2x}}$. Le log donne $-2x - \\ln(1 - xe^{-2x})$. Quand $x \\to +\\infty$, cela tend vers $-\\infty$." }
+                                    ],
+                                    batchSize: 1
+                                }
+                            ]
+                        },
+                        difficile: {
+                            title: "Niveau Difficile : Intégrales",
+                            desc: "Annales pures (UM6P, CB13, CB14).",
+                            content: `<div class="bg-white p-6 border border-slate-200 rounded-lg mb-8"><h4 class="text-lg font-bold text-slate-800 mb-3">L'ingénierie Inverse</h4><div class="bg-blue-50 border-l-4 border-blue-500 p-4 mt-4 text-sm text-slate-700"><strong>Astuce du Major :</strong> Ne perdez pas de temps avec des IPP complexes. Si la question est de trouver la primitive, dérivez les réponses proposées.</div></div>`,
+                            modules: [
+                                {
+                                    chapter: "Annales : Calcul Intégral",
+                                    pool: [
+                                        { q: "Calculer l'intégrale $I = \\int_{2}^{3} \\frac{x^3}{x^2-1} dx$ :", options: ["$\\frac{5}{2} + \\ln(\\sqrt{3})$", "$\\frac{5}{2} + \\ln(2)$", "$\\frac{5}{4} + \\ln(\\sqrt{2/3})$", "$\\frac{5}{2} + \\ln(\\sqrt{8/3})$"], ans: 3, exp: "Division euclidienne : $\\frac{x^3}{x^2-1} = x + \\frac{x}{x^2-1}$. Primitive : $\\frac{x^2}{2} + \\frac{1}{2}\\ln(x^2-1)$. En évaluant entre 2 et 3, on trouve $\\frac{5}{2} + \\frac{1}{2}\\ln(8/3)$." },
+                                        { q: "L'intégrale $\\int_{0}^{1} \\ln(x+\\sqrt{x^2+1}) dx$ vaut :", options: ["$\\ln(1+\\sqrt{2}) - (\\sqrt{2}+1)$", "$\\ln(1+\\sqrt{2}) - (\\sqrt{2}-1)$", "$\\ln(1+\\sqrt{2}) + (\\sqrt{2}-1)$", "$\\ln(1+\\sqrt{2}) + (\\sqrt{2}+1)$"], ans: 1, exp: "Primitive par IPP : $x\\ln(x+\\sqrt{x^2+1}) - \\sqrt{x^2+1}$. Entre 0 et 1 : $\\ln(1+\\sqrt{2}) - \\sqrt{2} - (0 - 1) = \\ln(1+\\sqrt{2}) - (\\sqrt{2}-1)$." }
+                                    ],
+                                    batchSize: 1
+                                }
+                            ]
+                        }
+                    }
+                },
+                physique: {
+                    name: "Physique",
+                    icon: "🔮",
+                    color: "purple",
+                    levels: {
+                        facile: {
+                            title: "Niveau Facile : Les Ondes",
+                            desc: "Ordres de grandeur et propriétés.",
+                            modules: [
+                                {
+                                    chapter: "Introduction aux Ondes",
+                                    summary: "Vitesse son air = 340m/s. Vitesse lumière = 3.10^8 m/s. Spectre visible : 400nm - 800nm.",
+                                    pool: [
+                                        { q: "L'ordre de grandeur de la célérité du son dans l'air à température ambiante est :", options: ["300 km/h", "300 m/s", "30 000 km/s", "$3 \\cdot 10^8 \\text{ km/s}$"], ans: 1, exp: "La célérité du son dans l'air est d'environ 340 m/s, l'ordre de grandeur est donc 300 m/s." },
+                                        { q: "Par rapport au son, la lumière se propage :", options: ["$10^2$ fois plus vite", "$10^4$ fois plus vite", "$10^6$ fois plus vite", "$10^8$ fois plus vite"], ans: 2, exp: "$v_{lumiere} \\approx 3 \\cdot 10^8 \\text{ m/s}$ et $v_{son} \\approx 300 \\text{ m/s}$. Le rapport est $\\frac{3 \\cdot 10^8}{300} = 10^6$." },
+                                        { q: "Le son émis par un haut-parleur est une onde :", options: ["Mécanique longitudinale progressive", "Mécanique transversale stationnaire", "Électromagnétique transversale", "Électromagnétique longitudinale"], ans: 0, exp: "Le son est une succession de compressions/dilatations du milieu (longitudinale) nécessitant de la matière (mécanique)." },
+                                        { q: "Parmi les matériaux suivants, celui dans lequel la célérité du son est la plus grande est :", options: ["L'aluminium", "L'eau", "L'air à $0^\\circ C$", "L'hélium"], ans: 0, exp: "Le son se propage plus vite dans les solides que dans les liquides, et plus vite dans les liquides que dans les gaz." },
+                                        { q: "La lumière qui nous vient du soleil est une onde :", options: ["Mécanique longitudinale progressive", "Mécanique transversale", "Électromagnétique transversale progressive", "Électromagnétique longitudinale"], ans: 2, exp: "La lumière est une onde électromagnétique (peut se propager dans le vide) et elle est transversale." }
+                                    ],
+                                    batchSize: 3
+                                }
+                            ]
+                        },
+                        moyen: {
+                            title: "Niveau Moyen : Optique & Température",
+                            desc: "Calculs de proportionnalité et indices.",
+                            modules: [
+                                {
+                                    chapter: "Acoustique et Milieux",
+                                    tips: "La vitesse du son varie selon le milieu et la température.",
+                                    pool: [
+                                        { q: "La vitesse du son dans l'air est proportionnelle à $\\sqrt{T}$ (T en Kelvin). A $15^\\circ\\text{C}$ (288K), $v = 340 \\text{ m/s}$. A $41^\\circ\\text{C}$ (314K), la vitesse est :", options: ["$335 \\text{ m/s}$", "$345 \\text{ m/s}$", "$0,365 \\text{ km/s}$", "$0,355 \\text{ km/s}$"], ans: 3, exp: "$v\\' = v \\times \\sqrt{\\frac{314}{288}} \\approx 340 \\times \\sqrt{1.09} \\approx 340 \\times 1.044 \\approx 355 \\text{ m/s} = 0.355 \\text{ km/s}$." },
+                                        { q: "Onde sonore émise à 15 m au-dessus de la mer. Détectée à 30 m de profondeur. ($v_{air} = 340 \\text{ m/s}$, $v_{eau} = 1500 \\text{ m/s}$). Temps de détection (en ms) ?", options: ["132,4", "64,2", "44,2", "30,1"], ans: 1, exp: "Le son traverse l'air puis l'eau. $t = t_{air} + t_{eau} = \\frac{15}{340} + \\frac{30}{1500} = 0.0441 + 0.020 = 0.0641 \\text{ s} = 64.1 \\text{ ms}$ (soit $\\approx 64,2 \\text{ ms}$)." }
+                                    ],
+                                    batchSize: 2
+                                },
+                                {
+                                    chapter: "Les Lasers",
+                                    tips: "La fréquence est invariante, la longueur d'onde change selon le milieu.",
+                                    pool: [
+                                        { q: "Une radiation visible de fréquence $v = 5 \\cdot 10^{14} \\text{ Hz}$ a $\\lambda = 400 \\text{ nm}$ dans un milieu d'indice n. Sa longueur d'onde $\\lambda_0$ dans le vide est :", options: ["760 nm", "850 nm", "600 nm", "570 nm"], ans: 2, exp: "Dans le vide, $v = c = 3 \\cdot 10^8 \\text{ m/s}$. $\\lambda_0 = \\frac{c}{v} = \\frac{3 \\cdot 10^8}{5 \\cdot 10^{14}} = 0.6 \\cdot 10^{-6} \\text{ m} = 600 \\text{ nm}$." },
+                                        { q: "A partir de la question précédente, la valeur de l'indice $n$ du milieu est :", options: ["1,33", "1,5", "1,8", "2,0"], ans: 1, exp: "L'indice de réfraction est défini par le rapport des longueurs d'onde : $n = \\frac{\\lambda_0}{\\lambda} = \\frac{600}{400} = 1.5$." }
+                                    ],
+                                    batchSize: 1
+                                }
+                            ]
+                        },
+                        difficile: {
+                            title: "Niveau Difficile : Le Sonar (Chauve-souris)",
+                            desc: "Annales et calcul avec mobile.",
+                            modules: [
+                                {
+                                    chapter: "Annales : Echo et Radar",
+                                    pool: [
+                                        { q: "La chauve-souris se déplace à $V_c = 5,0 \\text{ m/s}$. Elle émet un cri et reçoit l'écho après $\\tau = 50 \\text{ ms}$. La célérité du son est $v_a = 345 \\text{ m/s}$. La distance $d$ la séparant du papillon au moment de l'émission est :", options: ["8,75 m", "7,85 m", "5,87 m", "17,5 m"], ans: 0, exp: "Le son parcourt $d$ (aller) puis revient vers la chauve-souris qui a avancé de $V_c \\times \\tau$. Distance son = $2d - V_c \\times \\tau = v_a \\times \\tau$. D'où $d = \\frac{(v_a + V_c)\\tau}{2} = \\frac{(345+5)\\times 0.05}{2} = 8.75 \\text{ m}$." },
+                                        { q: "Dans le cas précédent, la durée nécessaire pour que la chauve-souris atteigne le papillon immobile après la réception de l'écho est :", options: ["8,75 s", "78,5 s", "1,7 s", "0,578 s"], ans: 2, exp: "Au moment de la réception, la chauve-souris est à une distance $d\\' = d - V_c \\times \\tau = 8.75 - (5 \\times 0.05) = 8.5 \\text{ m}$. Le temps pour y arriver est $t = \\frac{d\\'}{V_c} = \\frac{8.5}{5} = 1.7 \\text{ s}$." }
+                                    ],
+                                    batchSize: 2
+                                }
+                            ]
+                        }
+                    }
+                },
+                chimie: {
+                    name: "Chimie",
+                    icon: "🧪",
+                    color: "rose",
+                    levels: {
+                        facile: {
+                            title: "Niveau Facile : Les bases",
+                            desc: "Extraits ENSCK 2020 et UM6P 2025.",
+                            modules: [
+                                {
+                                    chapter: "Concentrations & Dosages",
+                                    summary: "Loi de dilution : $C_1 V_1 = C_2 V_2$.",
+                                    pool: [
+                                        { q: "Solution commerciale HCN : densité = 1.35, $6\\%$ massique. $M(HCN)=27$. Concentration ? (ENSCK 2020)", options: ["0,30 mol/L", "13,50 mol/L", "1,35 mol/L", "3,00 mol/L"], ans: 3, exp: "Masse de 1L = $1350\\text{ g}$. Masse de HCN = $6\\% \\times 1350 = 81\\text{ g}$. Moles = $81/27 = 3 \\text{ mol}$. $C = 3 \\text{ mol/L}$." },
+                                        { q: "Volume à prélever de cette solution à $3 \\text{ mol/L}$ pour préparer $200 \\text{ mL}$ à $6\\times 10^{-2} \\text{ mol/L}$ ?", options: ["0,18 mL", "8,88 mL", "4,00 mL", "40,00 mL"], ans: 2, exp: "$V_1 = (C_2 V_2) / C_1 = (6\\times 10^{-2} \\times 200) / 3 = 12 / 3 = 4 \\text{ mL}$." }
+                                    ],
+                                    batchSize: 1
+                                }
+                            ]
+                        },
+                        moyen: {
+                            title: "Niveau Moyen : Acide-Base",
+                            desc: "Taux d'avancement.",
+                            modules: [
+                                {
+                                    chapter: "pH et Avancement",
+                                    pool: [
+                                        { q: "Solution 100 mL de HF $5\\times 10^{-3} \\text{ mol/L}$ a un $pH \\approx 3$. Taux d'avancement $\\tau$ ?", options: ["80%", "20%", "50%", "25%"], ans: 1, exp: "$[H_3O^+] = 10^{-3}$. $\\tau = 10^{-3} / (5\\times 10^{-3}) = 1/5 = 20\\%$." }
+                                    ],
+                                    batchSize: 1
+                                }
+                            ]
+                        },
+                        difficile: {
+                            title: "Niveau Difficile : Piles",
+                            desc: "Annales sur la constante de Faraday.",
+                            modules: [
+                                {
+                                    chapter: "Étude de Piles",
+                                    pool: [
+                                        { q: "Pile Zn/Sn (M(Sn)=120). Courant I = 10A pdt 10 minutes. Masse de Sn déposée ? (F=100000 C/mol)", options: ["0,72 g", "3,6 g", "0,60 g", "7,2 g"], ans: 1, exp: "$m = (M \\times I \\times t)/(n \\times F) = (120 \\times 10 \\times 600) / (2 \\times 100000) = 3.6 \\text{ g}$." }
+                                    ],
+                                    batchSize: 1
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        };
+
+        // --- GESTION DE L'ÉTAT ET DE LA MÉMOIRE INTÉLLIGENTE ---
+        let appState = {
+            view: 'dashboard', 
+            level: 'facile',
+            moduleIndex: 0,
+            history: {},
+            currentMcqs: {},
+            missedMcqs: [] // <--- NOUVEAU: Stockage des erreurs
+        };
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-20', 'opacity-0'), 3000);
+        }
+
+        // --- ALGORITHME DE MÉLANGE (BAG RANDOMIZER) ---
+        function shuffleArray(array) {
+            let arr = array.slice(); 
+            let curId = arr.length;
+            while (0 !== curId) {
+                let randId = Math.floor(Math.random() * curId);
+                curId -= 1;
+                let tmp = arr[curId];
+                arr[curId] = arr[randId];
+                arr[randId] = tmp;
+            }
+            return arr;
+        }
+
+        function getQuestionsForModule(subjectKey, levelKey, modIndex) {
+            const mod = fmpData.subjects[subjectKey].levels[levelKey].modules[modIndex];
+            const stateKey = `${subjectKey}-${levelKey}-${modIndex}`;
+            const pool = mod.pool || [];
+            const batchSize = mod.batchSize || 1;
+
+            if (pool.length === 0) return [];
+
+            if (!appState.history[stateKey]) {
+                appState.history[stateKey] = [];
+            }
+
+            let unseenIndices = pool.map((_, i) => i).filter(i => !appState.history[stateKey].includes(i));
+
+            if (unseenIndices.length < batchSize) {
+                appState.history[stateKey] = [];
+                showToast("Boucle terminée ! Les questions de la leçon ont toutes été vues. Réinitialisation.");
+                unseenIndices = pool.map((_, i) => i);
+            }
+
+            unseenIndices = shuffleArray(unseenIndices);
+            const pickedIndices = unseenIndices.slice(0, batchSize);
+            
+            appState.history[stateKey].push(...pickedIndices);
+
+            return pickedIndices.map(i => pool[i]);
+        }
+
+        // --- CONTRÔLEUR DE NAVIGATION ---
+        function navigate(viewName) {
+            appState.view = viewName;
+            appState.moduleIndex = 0; 
+            const mobileSelect = document.getElementById('mobile-nav');
+            if(mobileSelect) mobileSelect.value = viewName;
+            renderApp();
+        }
+
+        function setLevel(newLevel) {
+            appState.level = newLevel;
+            appState.moduleIndex = 0; 
+            renderApp();
+        }
+
+        window.setModule = function(index) {
+            appState.moduleIndex = parseInt(index);
+            renderApp();
+        }
+
+        // --- VUES ET RENDU HTML ---
+        function renderApp() {
+            const container = document.getElementById('app-content');
+            container.innerHTML = ''; 
+
+            if (appState.view === 'dashboard') renderDashboard(container);
+            else if (appState.view === 'ressources') renderRessources(container);
+            else if (appState.view === 'review') renderReview(container); // <--- NOUVEAU: Appel de la vue Review
+            else renderSubject(container, appState.view, appState.level);
+
+            if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+                MathJax.typesetPromise([container]).catch(console.error);
+            }
+        }
+
+        function renderDashboard(container) {
+            const data = fmpData.dashboard;
+            container.innerHTML = `
+                <div class="max-w-5xl mx-auto w-full pb-10">
+                    <div class="mb-8">
+                        <h2 class="text-3xl font-extrabold text-slate-800 mb-2">${data.title}</h2>
+                        <p class="text-slate-600 text-lg max-w-3xl">${data.intro}</p>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                            <h3 class="text-xl font-bold text-slate-800 mb-4 text-center">Répartition FMP</h3>
+                            <div class="chart-container"><canvas id="radarChart"></canvas></div>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col">
+                            <h3 class="text-xl font-bold text-slate-800 mb-6">Nouveautés IA ✨</h3>
+                            <div class="space-y-6 flex-1">
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 w-10 h-10 rounded bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-lg">📝</div>
+                                    <div class="ml-4"><h4 class="font-bold text-slate-800">Cahier d'erreurs IA</h4><p class="text-sm text-slate-600">Vos erreurs sont désormais enregistrées. Allez dans "Révision des erreurs" pour que le Tuteur IA vous explique pourquoi vous êtes tombé dans le piège.</p></div>
+                                </div>
+                                <div class="flex items-start">
+                                    <div class="flex-shrink-0 w-10 h-10 rounded bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-lg">🧠</div>
+                                    <div class="ml-4"><h4 class="font-bold text-slate-800">Générateur Inédit</h4><p class="text-sm text-slate-600">Utilisez le module ci-dessous pour créer un QCM type FMP sur le sujet exact qui vous pose problème.</p></div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- MODULE GENERATEUR IA -->
+                        <div class="bg-gradient-to-br from-indigo-900 to-purple-900 p-6 rounded-xl shadow-lg text-white col-span-1 lg:col-span-2">
+                            <h3 class="text-xl font-bold mb-2 flex items-center"><span class="text-2xl mr-2">🤖</span> Générateur de QCM Sur Mesure ✨</h3>
+                            <p class="text-sm text-indigo-100 mb-5">Entrez un concept scientifique ou médical que vous souhaitez réviser, et notre IA générera un QCM type concours instantanément.</p>
+                            <div class="flex flex-col md:flex-row gap-3">
+                                <input type="text" id="ai-topic-input" placeholder="Ex: La mitose, le pH sanguin, l'énergie mécanique..." class="flex-1 px-4 py-3 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500 font-medium placeholder-slate-400">
+                                <button onclick="generateAImcq()" class="bg-purple-500 hover:bg-purple-400 text-white font-bold py-3 px-6 rounded-lg transition-colors shadow-md flex justify-center items-center">
+                                    <span id="ai-btn-text">Générer ✨</span>
+                                </button>
+                            </div>
+                            <div id="ai-mcq-container" class="mt-6 hidden"></div>
+                        </div>
+
+                    </div>
+                </div>
+            `;
+            initChart();
+        }
+
+        // --- NOUVEAU: VUE REVISION DES ERREURS ---
+        function renderReview(container) {
+            let html = `
+                <div class="max-w-4xl mx-auto w-full pb-10">
+                    <div class="flex items-center justify-between mb-8">
+                        <div>
+                            <h2 class="text-3xl font-extrabold text-slate-800">Cahier d'erreurs</h2>
+                            <p class="text-slate-600 text-lg">Retravaillez les questions que vous avez manquées.</p>
+                        </div>
+                        ${appState.missedMcqs.length > 0 ? `<button onclick="clearMissed()" class="bg-rose-100 text-rose-700 hover:bg-rose-200 px-4 py-2 rounded-lg font-bold text-sm transition-colors shadow-sm border border-rose-200 hidden sm:inline-block">Vider la liste</button>` : ''}
+                    </div>
+            `;
+
+            if (appState.missedMcqs.length === 0) {
+                html += `
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-8 text-center mt-10">
+                        <span class="text-5xl mb-4 block">🎉</span>
+                        <h3 class="text-xl font-bold text-emerald-800 mb-2">Aucune erreur pour le moment !</h3>
+                        <p class="text-emerald-700">Continuez à vous entraîner. Vos erreurs apparaîtront ici pour vous permettre de les réviser de façon ciblée.</p>
+                    </div>
+                `;
+            } else {
+                if (appState.missedMcqs.length > 0) {
+                     html += `<div class="sm:hidden mb-6"><button onclick="clearMissed()" class="bg-rose-100 text-rose-700 hover:bg-rose-200 px-4 py-2 rounded-lg font-bold text-sm transition-colors shadow-sm border border-rose-200 w-full">Vider la liste des erreurs</button></div>`;
+                }
+
+                html += `<div class="space-y-6">`;
+                appState.missedMcqs.forEach((mcq, index) => {
+                    const safeExp = mcq.exp.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/\n/g, '<br>');
+                    
+                    let optionsHtml = mcq.options.map((opt, oIndex) => {
+                        let style = "bg-white border border-slate-200 text-slate-700";
+                        let icon = "<span class='w-5 h-5 rounded-full border-2 border-slate-300 mr-3 flex-shrink-0'></span>";
+                        
+                        if (oIndex === mcq.ans) {
+                            style = "bg-emerald-50 border-emerald-500 text-emerald-900 font-medium";
+                            icon = "<span class='text-emerald-600 font-bold mr-3 flex-shrink-0 text-lg'>✓</span>";
+                        } else if (oIndex === mcq.userAns) {
+                            style = "bg-rose-50 border-rose-500 text-rose-900 line-through opacity-75";
+                            icon = "<span class='text-rose-600 font-bold mr-3 flex-shrink-0 text-lg'>✗</span>";
+                        }
+                        
+                        return `<div class="p-3 w-full rounded-lg ${style} text-sm flex items-center mb-2">${icon}<span class="flex-1">${opt}</span></div>`;
+                    }).join('');
+
+                    html += `
+                        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                            <div class="flex justify-between items-start mb-4">
+                                <span class="bg-slate-100 text-slate-600 text-xs px-2 py-1 rounded font-bold uppercase tracking-wider">Erreur N°${index + 1}</span>
+                            </div>
+                            <p class="font-medium text-slate-800 mb-4 text-base">${mcq.q}</p>
+                            <div class="mb-4">${optionsHtml}</div>
+                            
+                            <div class="mt-4 p-4 rounded-lg text-sm bg-blue-50 border border-blue-200 text-blue-900 leading-relaxed">
+                                <strong class="text-blue-800 flex items-center mb-2"><span class="text-lg mr-2">📘</span> Explication classique :</strong> ${mcq.exp}
+                            </div>
+                            
+                            <!-- Bouton IA pour Révision -->
+                            <div class="mt-4 border-t border-slate-100 pt-4">
+                                <button onclick="askTutorReview(${index})" class="bg-gradient-to-r from-purple-100 to-indigo-100 hover:from-purple-200 hover:to-indigo-200 text-indigo-900 border border-indigo-200 px-4 py-2.5 rounded-lg text-sm font-bold transition-colors flex items-center w-full justify-center shadow-sm">
+                                    <span class="mr-2 text-lg">💡</span> Demander au Tuteur IA pourquoi je me suis trompé ✨
+                                </button>
+                                <div id="tutor-review-${index}" class="hidden mt-4 p-5 text-slate-800 text-sm bg-purple-50/50 border border-purple-100 rounded-lg leading-relaxed shadow-inner"></div>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            }
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
+        window.clearMissed = function() {
+            if(confirm("Voulez-vous vraiment vider votre liste d'erreurs ?")) {
+                appState.missedMcqs = [];
+                renderApp();
+            }
+        }
+
+
+        function renderRessources(container) {
+            const data = fmpData.ressources;
+            let linksHtml = data.links.map(link => `
+                <a href="${link.url}" target="_blank" rel="noopener noreferrer" class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between group block transform hover:-translate-y-1">
+                    <div>
+                        <div class="flex justify-between items-start mb-3">
+                            <h4 class="font-bold text-lg text-slate-800 group-hover:text-blue-700 transition-colors">${link.title}</h4>
+                            <span class="bg-blue-100 text-blue-800 text-xs px-2.5 py-1 rounded font-semibold uppercase tracking-wide">${link.type}</span>
+                        </div>
+                        <p class="text-sm text-slate-600 mb-6">${link.desc}</p>
+                    </div>
+                    <div class="bg-slate-50 p-3 rounded border border-slate-100 text-center group-hover:bg-blue-50 transition-colors">
+                        <span class="text-sm font-medium text-slate-700 group-hover:text-blue-700 flex items-center justify-center transition-colors">🔍 ${link.action}</span>
+                    </div>
+                </a>
+            `).join('');
+            container.innerHTML = `<div class="max-w-5xl mx-auto w-full pb-10"><div class="mb-8"><h2 class="text-3xl font-extrabold text-slate-800 mb-2">${data.title}</h2><p class="text-slate-600 text-lg">${data.intro}</p></div><div class="grid grid-cols-1 md:grid-cols-2 gap-6">${linksHtml}</div></div>`;
+        }
+
+        function renderSubject(container, subjectKey, levelKey) {
+            const subject = fmpData.subjects[subjectKey];
+            const levelData = subject.levels[levelKey];
+            const stateKeyPrefix = `${subjectKey}-${levelKey}`;
+            
+            const tabsHtml = ['facile', 'moyen', 'difficile'].map(lvl => {
+                const isActive = lvl === levelKey;
+                const activeStyle = isActive ? `border-${subject.color}-500 text-${subject.color}-700 bg-white font-bold shadow-sm z-10` : `border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-200`;
+                const labels = { facile: "1. Bases (Facile)", moyen: "2. Astuces (Moyen)", difficile: "3. Annales (Difficile)" };
+                return `<button onclick="setLevel('${lvl}')" class="px-5 py-3 text-sm md:text-base transition-colors border-b-2 rounded-t-lg relative ${activeStyle}">${labels[lvl]}</button>`;
+            }).join('');
+
+            let modulesHtml = '';
+            if (levelData.content) modulesHtml += levelData.content;
+
+            if (levelData.modules && levelData.modules.length > 0) {
+                // SÉLECTEUR DE LEÇON
+                let selectorHtml = '';
+                if (levelData.modules.length > 1) {
+                    selectorHtml = `
+                        <div class="mb-6 bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between">
+                            <label for="module-selector" class="font-bold text-slate-700 mb-2 md:mb-0 mr-4 flex items-center"><span class="text-xl mr-2">🎯</span> Choix de la leçon :</label>
+                            <select id="module-selector" onchange="setModule(this.value)" class="w-full md:flex-1 bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-lg focus:ring-${subject.color}-500 block p-2.5 cursor-pointer font-medium hover:bg-slate-100">
+                                ${levelData.modules.map((m, i) => `<option value="${i}" ${i === appState.moduleIndex ? 'selected' : ''}>${m.chapter}</option>`).join('')}
+                            </select>
+                        </div>
+                    `;
+                } else if (levelData.modules.length === 1) {
+                    selectorHtml = `<div class="mb-6 bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex items-center"><span class="text-xl mr-3">🎯</span><div><p class="text-xs text-slate-500 uppercase font-bold">Leçon unique</p><p class="font-bold text-slate-800 text-sm mt-0.5">${levelData.modules[0].chapter}</p></div></div>`;
+                }
+                modulesHtml += selectorHtml;
+
+                if (appState.moduleIndex >= levelData.modules.length) appState.moduleIndex = 0;
+                const modIndex = appState.moduleIndex;
+                const mod = levelData.modules[modIndex]; 
+                const stateKey = `${stateKeyPrefix}-${modIndex}`;
+
+                // CONTENU DU MODULE
+                let modContent = `
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm mb-8 overflow-hidden">
+                        <div class="bg-slate-100 px-6 py-4 border-b border-slate-200"><h3 class="font-bold text-lg text-slate-800">${mod.chapter}</h3></div>
+                        <div class="p-6">
+                `;
+
+                if (mod.summary) modContent += `<div class="mb-6 p-4 bg-blue-50/50 rounded-lg border border-blue-100"><h4 class="text-xs font-bold text-blue-800 uppercase mb-2">Résumé Express</h4><p class="text-sm text-slate-700 leading-relaxed">${mod.summary}</p></div>`;
+                if (mod.tips) modContent += `<div class="mb-6 p-4 bg-yellow-50/50 rounded-lg border border-yellow-200"><h4 class="text-xs font-bold text-yellow-800 uppercase mb-2">Astuce Concours</h4><p class="text-sm text-slate-700 leading-relaxed">${mod.tips}</p></div>`;
+
+                appState.currentMcqs[stateKey] = getQuestionsForModule(subjectKey, levelKey, modIndex);
+                let currentMcqs = appState.currentMcqs[stateKey];
+
+                if (currentMcqs && currentMcqs.length > 0) {
+                    modContent += `<div id="mcq-block-${stateKey}">`;
+                    modContent += generateMCQHTML(currentMcqs, subjectKey, levelKey, modIndex, subject.color);
+                    modContent += `</div>`;
+                    
+                    if (mod.pool && mod.pool.length > mod.batchSize) {
+                        modContent += `<button onclick="regenerateMCQs('${subjectKey}', '${levelKey}', ${modIndex}, '${subject.color}')" class="mt-8 text-sm bg-blue-100 text-blue-700 hover:bg-blue-200 py-3 px-4 rounded-lg font-bold flex items-center transition-colors w-full justify-center shadow-sm border border-blue-200">🔄 Générer un nouveau QCM (Sans répétition)</button>`;
+                    }
+                }
+                
+                modContent += `</div></div>`;
+                modulesHtml += modContent;
+            }
+
+            container.innerHTML = `
+                <div class="max-w-4xl mx-auto w-full pb-10">
+                    <div class="flex items-center mb-6">
+                        <span class="text-4xl mr-3">${subject.icon}</span>
+                        <div><h2 class="text-3xl font-extrabold text-slate-800">${subject.name}</h2><p class="text-slate-500 text-sm font-medium mt-1 uppercase tracking-widest text-${subject.color}-600">Préparation Intensive FMP ADAM</p></div>
+                    </div>
+                    <div class="flex border-b border-slate-300 mb-6 overflow-x-auto whitespace-nowrap">${tabsHtml}</div>
+                    <div class="mb-6 bg-white p-5 rounded-lg border-l-4 border-${subject.color}-500 shadow-sm"><p class="text-slate-700"><strong>${levelData.title.split(':')[0]} :</strong> ${levelData.desc}</p></div>
+                    ${modulesHtml}
+                </div>
+            `;
+        }
+
+        // --- LOGIQUE DE CONSTRUCTION ET VALIDATION QCM ---
+        function generateMCQHTML(mcqs, subjectKey, levelKey, modIndex, color) {
+            let html = `<h4 class="font-semibold text-slate-800 mb-4 border-b pb-2 flex items-center">📝 Entraînement QCM</h4><div class="space-y-8">`;
+            const sessionHash = Math.random().toString(36).substring(2, 7); 
+
+            mcqs.forEach((mcq, qIndex) => {
+                const qId = `${subjectKey}-${levelKey}-${modIndex}-${qIndex}-${sessionHash}`;
+                let optionsHtml = mcq.options.map((opt, oIndex) => `
+                    <div class="relative">
+                        <input type="radio" name="q-${qId}" id="opt-${qId}-${oIndex}" value="${oIndex}" class="peer sr-only mcq-input">
+                        <label for="opt-${qId}-${oIndex}" class="mcq-label flex items-center p-3 w-full bg-white border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 text-slate-700 text-sm">
+                            <span class="radio-outer w-5 h-5 rounded-full border-2 border-slate-300 mr-3 flex-shrink-0 flex items-center justify-center transition-colors">
+                                <span class="radio-inner w-2.5 h-2.5 bg-blue-500 rounded-full scale-0 opacity-0 transition-transform duration-200"></span>
+                            </span>
+                            <span class="flex-1">${opt}</span>
+                        </label>
+                    </div>
+                `).join('');
+
+                html += `
+                    <div class="bg-slate-50 p-5 rounded-lg border border-slate-100" id="container-${qId}">
+                        <p class="font-medium text-slate-800 mb-4 text-base"><span class="text-${color}-500 mr-2 font-bold">Q.</span>${mcq.q}</p>
+                        <div class="grid grid-cols-1 gap-3 mb-5">${optionsHtml}</div>
+                        <button onclick="validateAnswer('${subjectKey}', '${levelKey}', ${modIndex}, ${qIndex}, '${qId}')" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold py-2.5 px-5 rounded-lg transition-colors shadow-sm">
+                            Vérifier la réponse
+                        </button>
+                        <div id="feedback-${qId}" class="mt-4 rounded-lg text-sm hidden shadow-inner leading-relaxed overflow-hidden"></div>
+                    </div>
+                `;
+            });
+            html += `</div>`;
+            return html;
+        }
+
+        window.regenerateMCQs = function(subjectKey, levelKey, modIndex, color) {
+            const stateKey = `${subjectKey}-${levelKey}-${modIndex}`;
+            appState.currentMcqs[stateKey] = getQuestionsForModule(subjectKey, levelKey, modIndex);
+            
+            const block = document.getElementById(`mcq-block-${stateKey}`);
+            block.innerHTML = generateMCQHTML(appState.currentMcqs[stateKey], subjectKey, levelKey, modIndex, color);
+            
+            if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+                MathJax.typesetPromise([block]).catch(console.error);
+            }
+        };
+
+        window.validateAnswer = function(subjectKey, levelKey, modIndex, qIndex, qId) {
+            const stateKey = `${subjectKey}-${levelKey}-${modIndex}`;
+            const mcq = appState.currentMcqs[stateKey][qIndex]; 
+            
+            const container = document.getElementById(`container-${qId}`);
+            const feedbackDiv = document.getElementById(`feedback-${qId}`);
+            const selectedInput = document.querySelector(`input[name="q-${qId}"]:checked`);
+            
+            if (!selectedInput) {
+                alert("Veuillez choisir une réponse avant de vérifier.");
+                return;
+            }
+
+            const selectedIndex = parseInt(selectedInput.value);
+            container.querySelectorAll('.mcq-label').forEach(label => label.classList.remove('mcq-correct', 'mcq-incorrect'));
+
+            let feedbackContent = '';
+
+            if (selectedIndex === mcq.ans) {
+                document.querySelector(`label[for="opt-${qId}-${selectedIndex}"]`).classList.add('mcq-correct');
+                feedbackDiv.className = "mt-4 rounded-lg text-sm hidden shadow-inner leading-relaxed bg-emerald-50 border border-emerald-200 text-emerald-900";
+                feedbackContent = `<div class="p-4"><strong class="text-emerald-700 flex items-center mb-2"><span class="text-lg mr-2">✓</span> Excellente réponse !</strong> ${mcq.exp}</div>`;
+            } else {
+                document.querySelector(`label[for="opt-${qId}-${selectedIndex}"]`).classList.add('mcq-incorrect');
+                document.querySelector(`label[for="opt-${qId}-${mcq.ans}"]`).classList.add('mcq-correct'); 
+                feedbackDiv.className = "mt-4 rounded-lg text-sm hidden shadow-inner leading-relaxed bg-rose-50 border border-rose-200 text-rose-900";
+                feedbackContent = `<div class="p-4"><strong class="text-rose-700 flex items-center mb-2"><span class="text-lg mr-2">✗</span> Incorrect.</strong> ${mcq.exp}</div>`;
+                
+                // --- NOUVEAU : Sauvegarde de l'erreur ---
+                const isAlreadyMissed = appState.missedMcqs.some(m => m.q === mcq.q);
+                if (!isAlreadyMissed) {
+                    appState.missedMcqs.push({
+                        q: mcq.q,
+                        options: mcq.options,
+                        ans: mcq.ans,
+                        exp: mcq.exp,
+                        userAns: selectedIndex,
+                        subjectName: fmpData.subjects[subjectKey].name
+                    });
+                }
+            }
+
+            // Bouton Tuteur IA Intégré
+            feedbackContent += `
+                <div class="border-t border-black/5 bg-black/5 px-4 py-3 flex flex-col sm:flex-row justify-between items-center gap-3">
+                    <span class="text-xs font-semibold opacity-75">Envie d'aller plus loin ?</span>
+                    <button onclick="askTutor('${subjectKey}', '${levelKey}', ${modIndex}, ${qIndex}, '${qId}')" class="bg-white hover:bg-purple-50 text-purple-700 border border-purple-200 px-3 py-1.5 rounded text-xs font-bold transition-colors flex items-center w-full sm:w-auto justify-center shadow-sm">
+                        <span class="mr-1.5">💡</span> Demander au Tuteur IA ✨
+                    </button>
+                </div>
+                <div id="tutor-${qId}" class="hidden p-4 text-slate-700 text-sm bg-purple-50/50 border-t border-purple-100"></div>
+            `;
+            
+            feedbackDiv.innerHTML = feedbackContent;
+            feedbackDiv.classList.remove('hidden');
+            
+            if (window.MathJax && typeof window.MathJax.typesetPromise === 'function') {
+                MathJax.typesetPromise([feedbackDiv]).catch(console.error);
+            }
+            
+            container.querySelectorAll('.mcq-input').forEach(input => input.disabled = true);
+        }
+
+        // --- FONCTIONS IA (TUTEUR, REVISION & GÉNÉRATEUR) ---
+
+        window.askTutor = async function(subjectKey, levelKey, modIndex, qIndex, qId) {
+            const stateKey = `${subjectKey}-${levelKey}-${modIndex}`;
+            const mcq = appState.currentMcqs[stateKey][qIndex];
+            
+            const tutorDiv = document.getElementById(`tutor-${qId}`);
+            tutorDiv.classList.remove('hidden');
+            tutorDiv.innerHTML = `<div class="flex items-center text-purple-600 font-medium"><div class="loader mr-3"></div> Le Tuteur IA analyse la question...</div>`;
+
+            const sysInstruction = "Tu es ADAM, un professeur de prépa médecine (FMP) marocain bienveillant et expert. Exprime-toi toujours en français, de manière très claire, structurée et pédagogique. Utilise la syntaxe LaTeX (avec double antislash `\\\\`) pour les formules.";
+            
+            const prompt = `Un étudiant vient de répondre à ce QCM de ${fmpData.subjects[subjectKey].name}.
+Question : ${mcq.q}
+Options : ${mcq.options.join(" | ")}
+Bonne réponse : ${mcq.options[mcq.ans]}
+Bref corrigé fourni : ${mcq.exp}
+
+Agis comme un tuteur particulier :
+1. Explique en détail pourquoi c'est la bonne réponse.
+2. Décortique rapidement pourquoi les autres options sont fausses (les pièges).
+3. Donne si possible une astuce, un moyen mnémotechnique ou un conseil stratégique pour s'en souvenir le jour du concours.
+Formatte ta réponse joliment avec des listes à puces et du texte en gras. N'utilise PAS les balises markdown de bloc de code.`;
+
+            try {
+                const response = await callGeminiAPI(prompt, sysInstruction);
+                const formattedHtml = response
+                    .replace(/\*\*(.*?)\*\*/g, '<strong class="text-purple-900">$1</strong>')
+                    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                    .replace(/\n\n/g, '</p><p class="mb-2">')
+                    .replace(/\n\* /g, '<br>• ')
+                    .replace(/\n- /g, '<br>• ')
+                    .replace(/\n/g, '<br>');
+
+                tutorDiv.innerHTML = `<p class="mb-2">${formattedHtml}</p>`;
+                if (window.MathJax) MathJax.typesetPromise([tutorDiv]).catch(console.error);
+            } catch (e) {
+                tutorDiv.innerHTML = `<span class="text-rose-600">Désolé, le tuteur IA est indisponible (Erreur de connexion).</span>`;
+            }
+        }
+
+        // --- NOUVEAU : TUTEUR IA POUR LA RÉVISION (PREND EN COMPTE L'ERREUR DE L'ÉLÈVE) ---
+        window.askTutorReview = async function(index) {
+            const mcq = appState.missedMcqs[index];
+            const tutorDiv = document.getElementById(`tutor-review-${index}`);
+            tutorDiv.classList.remove('hidden');
+            tutorDiv.innerHTML = `<div class="flex items-center text-indigo-600 font-medium"><div class="loader border-t-indigo-500 mr-3"></div> Le Tuteur IA décortique votre erreur...</div>`;
+
+            const sysInstruction = "Tu es ADAM, un professeur de prépa médecine (FMP) marocain bienveillant et expert. Exprime-toi toujours en français, de manière très claire, structurée et pédagogique. Utilise la syntaxe LaTeX (avec double antislash `\\\\`) pour les formules.";
+            
+            const prompt = `Un étudiant révise un QCM de ${mcq.subjectName} qu'il a raté au concours blanc.
+Question : ${mcq.q}
+Options : ${mcq.options.join(" | ")}
+La bonne réponse est : ${mcq.options[mcq.ans]}
+L'étudiant s'est trompé en choisissant l'option : ${mcq.options[mcq.userAns] || 'Non spécifié'}
+Bref corrigé initial : ${mcq.exp}
+
+Agis comme son tuteur bienveillant :
+1. Analyse spécifiquement son erreur : pourquoi a-t-il pu choisir cette mauvaise option ? Quel est le piège classique dans lequel il est tombé ?
+2. Ré-explique la bonne réponse simplement.
+3. Donne-lui un moyen mnémotechnique ou une règle d'or pour ne plus jamais faire cette erreur le jour J.
+Formatte ta réponse avec des puces et du texte en gras. N'utilise pas les balises markdown de bloc de code.`;
+
+            try {
+                const response = await callGeminiAPI(prompt, sysInstruction);
+                const formattedHtml = response
+                    .replace(/\*\*(.*?)\*\*/g, '<strong class="text-indigo-900">$1</strong>')
+                    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                    .replace(/\n\n/g, '</p><p class="mb-2">')
+                    .replace(/\n\* /g, '<br>• ')
+                    .replace(/\n- /g, '<br>• ')
+                    .replace(/\n/g, '<br>');
+
+                tutorDiv.innerHTML = `<p class="mb-2">${formattedHtml}</p>`;
+                if (window.MathJax) MathJax.typesetPromise([tutorDiv]).catch(console.error);
+            } catch (e) {
+                tutorDiv.innerHTML = `<span class="text-rose-600">Désolé, le tuteur IA est indisponible pour le moment.</span>`;
+            }
+        }
+
+
+        window.generateAImcq = async function() {
+            const topicInput = document.getElementById('ai-topic-input');
+            const topic = topicInput.value.trim();
+            if (!topic) return alert("Veuillez entrer un concept à réviser.");
+
+            const btnText = document.getElementById('ai-btn-text');
+            const container = document.getElementById('ai-mcq-container');
+            
+            btnText.innerHTML = `<div class="loader mr-2 border-white border-t-purple-200"></div> Création...`;
+            container.classList.add('hidden');
+
+            const sysInstruction = "Tu es ADAM, expert FMP. Retourne UNIQUEMENT un objet JSON valide représentant un QCM difficile. Utilise IMPÉRATIVEMENT un double antislash pour toutes les commandes LaTeX (ex: \\\\frac, \\\\sqrt, \\\\pi).";
+            const prompt = `Crée un QCM complexe et inédit de niveau concours médecine FMP sur le concept : "${topic}".
+Format JSON strict requis (sans guillemets backticks markdown autour du json) :
+{
+  "q": "Texte de la question avec piège",
+  "options": ["Choix A", "Choix B", "Choix C", "Choix D"],
+  "ans": 0,
+  "exp": "Explication claire"
+}
+L'index 'ans' doit être entre 0 et 3.`;
+
+            try {
+                let response = await callGeminiAPI(prompt, sysInstruction);
+                response = response.replace(/```json/gi, '').replace(/```/g, '').trim();
+                const mcq = JSON.parse(response);
+
+                const qId = 'ai-gen-' + Math.random().toString(36).substring(2, 7);
+                let optionsHtml = mcq.options.map((opt, oIndex) => `
+                    <div class="relative">
+                        <input type="radio" name="q-${qId}" id="opt-${qId}-${oIndex}" value="${oIndex}" class="peer sr-only mcq-input">
+                        <label for="opt-${qId}-${oIndex}" class="flex items-center p-3 w-full bg-white/10 border border-white/20 rounded-lg cursor-pointer hover:bg-white/20 text-white text-sm transition-colors opacity-90 hover:opacity-100 ai-mcq-label">
+                            <span class="w-5 h-5 rounded-full border-2 border-white/40 mr-3 flex-shrink-0 flex items-center justify-center">
+                                <span class="w-2.5 h-2.5 bg-white rounded-full scale-0 opacity-0 transition-transform duration-200 ai-radio-inner"></span>
+                            </span>
+                            <span class="flex-1">${opt}</span>
+                        </label>
+                    </div>
+                `).join('');
+
+                window[`validateAI_${qId}`] = function() {
+                    const selected = document.querySelector(`input[name="q-${qId}"]:checked`);
+                    if(!selected) return alert("Choisissez une réponse.");
+                    
+                    const selectedIdx = parseInt(selected.value);
+                    const feedback = document.getElementById(`feedback-${qId}`);
+
+                    const labels = document.getElementById(`container-${qId}`).querySelectorAll('.ai-mcq-label');
+                    labels.forEach(l => {
+                        l.classList.remove('bg-emerald-500/30', 'border-emerald-500', 'bg-rose-500/30', 'border-rose-500', 'opacity-90', 'hover:bg-white/20');
+                        l.classList.add('opacity-40');
+                        l.querySelector('.ai-radio-inner').classList.remove('scale-100', 'opacity-100');
+                    });
+
+                    const correctLabel = document.querySelector(`label[for="opt-${qId}-${mcq.ans}"]`);
+                    correctLabel.classList.remove('opacity-40');
+                    correctLabel.classList.add('bg-emerald-500/30', 'border-emerald-500');
+
+                    if(selectedIdx === mcq.ans) {
+                        correctLabel.querySelector('.ai-radio-inner').classList.add('scale-100', 'opacity-100');
+                        feedback.innerHTML = `<strong class="text-emerald-300">✓ Correct !</strong> <span class="text-indigo-100">${mcq.exp}</span>`;
+                        feedback.className = "mt-4 p-4 rounded-lg text-sm bg-emerald-900/40 border border-emerald-500/30 leading-relaxed";
+                    } else {
+                        const wrongLabel = document.querySelector(`label[for="opt-${qId}-${selectedIdx}"]`);
+                        wrongLabel.classList.remove('opacity-40');
+                        wrongLabel.classList.add('bg-rose-500/30', 'border-rose-500');
+                        wrongLabel.querySelector('.ai-radio-inner').classList.add('scale-100', 'opacity-100');
+                        
+                        feedback.innerHTML = `<strong class="text-rose-300">✗ Incorrect.</strong> <span class="text-indigo-100">${mcq.exp}</span>`;
+                        feedback.className = "mt-4 p-4 rounded-lg text-sm bg-rose-900/40 border border-rose-500/30 leading-relaxed";
+                        
+                        // Sauvegarde de l'erreur IA dans la liste des erreurs !
+                        const isAlreadyMissed = appState.missedMcqs.some(m => m.q === mcq.q);
+                        if (!isAlreadyMissed) {
+                            appState.missedMcqs.push({
+                                q: mcq.q,
+                                options: mcq.options,
+                                ans: mcq.ans,
+                                exp: mcq.exp,
+                                userAns: selectedIdx,
+                                subjectName: "Générateur IA"
+                            });
+                        }
+                    }
+                    feedback.classList.remove('hidden');
+
+                    if (window.MathJax) MathJax.typesetPromise([feedback]).catch(console.error);
+                };
+
+                const stylePatch = `<style>input[name="q-${qId}"]:checked + label .ai-radio-inner { transform: scale(1); opacity: 1; } input[name="q-${qId}"]:checked + label > span:first-child { border-color: white; }</style>`;
+
+                container.innerHTML = stylePatch + `
+                    <div class="bg-black/20 p-5 rounded-xl border border-white/10" id="container-${qId}">
+                        <p class="font-medium text-white mb-4 text-base leading-relaxed"><span class="text-purple-300 mr-2 font-bold">Q.</span>${mcq.q}</p>
+                        <div class="grid grid-cols-1 gap-3 mb-5">${optionsHtml}</div>
+                        <button onclick="validateAI_${qId}()" class="bg-white/10 hover:bg-white/20 text-white text-sm font-semibold py-2.5 px-5 rounded-lg transition-colors border border-white/20">
+                            Vérifier la réponse
+                        </button>
+                        <div id="feedback-${qId}" class="hidden"></div>
+                    </div>
+                `;
+
+                container.classList.remove('hidden');
+                if (window.MathJax) MathJax.typesetPromise([container]).catch(console.error);
+
+            } catch (e) {
+                alert("Erreur de l'IA. Veuillez essayer une autre formulation.");
+                console.error(e);
+            } finally {
+                btnText.innerHTML = `Générer ✨`;
+            }
+        }
+
+        // --- GRAPHIQUE RADAR ---
+        function initChart() {
+            const ctx = document.getElementById('radarChart');
+            if(!ctx) return;
+            new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['SVT', 'Mathématiques', 'Physique', 'Chimie'],
+                    datasets: [{
+                        label: 'Poids Estimatif',
+                        data: [25, 25, 25, 25], 
+                        backgroundColor: 'rgba(59, 130, 246, 0.25)', 
+                        borderColor: 'rgba(59, 130, 246, 1)', 
+                        pointBackgroundColor: '#1e293b', 
+                        pointBorderColor: '#fff', 
+                        borderWidth: 2,  
+                        pointRadius: 4
+                    }]
+                },
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false, 
+                    scales: { 
+                        r: { 
+                            angleLines: { color: 'rgba(148, 163, 184, 0.3)' }, 
+                            grid: { color: 'rgba(148, 163, 184, 0.3)' }, 
+                            pointLabels: { font: { family: 'Inter', size: 13, weight: '600' }, color: '#334155' }, 
+                            ticks: { display: false, max: 30, min: 0 } 
+                        } 
+                    }, 
+                    plugins: { legend: { display: false } } 
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => navigate('dashboard'));
+    </script>
+</body>
+</html>
